@@ -1,41 +1,34 @@
-from elasticsearch import AsyncElasticsearch, NotFoundError
+from datetime import datetime, timezone
 from uuid import uuid4
+
+from elasticsearch import NotFoundError
+
 from schemas.schemas import UserCreate, UserUpdate
+from search.connection import USER_INDEX, es
 from utils.password_utils import hash_password
-from datetime import datetime
 
-es = AsyncElasticsearch("http://localhost:9200")
-USER_INDEX = "users"
 
-# --- Create User ---
 async def create_user(user: UserCreate) -> dict:
     user_id = str(uuid4())
-    hashed_pw = hash_password(user.password)
     doc = {
         "id": user_id,
         "username": user.username,
         "email": user.email,
-        "hashed_password": hashed_pw,
+        "hashed_password": hash_password(user.password),
         "github_username": None,
-        "created_at": datetime.utcnow().isoformat()
+        "created_at": datetime.now(timezone.utc).isoformat(),
     }
-    await es.index(index=USER_INDEX, id=user_id, document=doc)
-    return {"id": user_id, "username": user.username, "email": user.email}
+    # wait_for: the user must be searchable by e-mail as soon as register returns.
+    await es.index(index=USER_INDEX, id=user_id, document=doc, refresh="wait_for")
+    return doc
 
-# --- Get User by Email ---
+
 async def get_user_by_email(email: str) -> dict | None:
-    query = {
-        "query": {
-            "term": {
-                "email": email
-            }
-        }
-    }
-    response = await es.search(index=USER_INDEX, body=query)
+    response = await es.search(index=USER_INDEX, query={"term": {"email": email}}, size=1)
     hits = response["hits"]["hits"]
     return hits[0]["_source"] if hits else None
 
-# --- Get User by ID ---
+
 async def get_user_by_id(user_id: str) -> dict | None:
     try:
         response = await es.get(index=USER_INDEX, id=user_id)
@@ -43,30 +36,30 @@ async def get_user_by_id(user_id: str) -> dict | None:
     except NotFoundError:
         return None
 
-# --- Update User Profile ---
+
+async def get_users_by_ids(user_ids: list[str]) -> list[dict]:
+    if not user_ids:
+        return []
+    response = await es.mget(index=USER_INDEX, ids=user_ids)
+    return [doc["_source"] for doc in response["docs"] if doc.get("found")]
+
+
 async def update_user_profile(user_id: str, user_update: UserUpdate) -> dict | None:
-    script = {
-        "source": "ctx._source.github_username = params.github_username",
-        "lang": "painless",
-        "params": {
-            "github_username": user_update.github_username
-        }
-    }
     try:
-        await es.update(index=USER_INDEX, id=user_id, script=script)
-        updated_user = await get_user_by_id(user_id)
-        return updated_user
+        await es.update(
+            index=USER_INDEX,
+            id=user_id,
+            doc={"github_username": user_update.github_username},
+            refresh="wait_for",
+        )
+        return await get_user_by_id(user_id)
     except NotFoundError:
         return None
 
-# --- NEW: Delete User ---
+
 async def delete_user_by_id(user_id: str) -> bool:
-    """
-    Deletes a user from Elasticsearch by their ID.
-    Returns True if deletion is successful, False if user not found.
-    """
     try:
-        await es.delete(index=USER_INDEX, id=user_id)
+        await es.delete(index=USER_INDEX, id=user_id, refresh="wait_for")
         return True
     except NotFoundError:
         return False

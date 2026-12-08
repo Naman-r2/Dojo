@@ -1,83 +1,60 @@
-import subprocess
 import os
+import subprocess
 import tempfile
 from pathlib import Path
 
-# --- List of common code file extensions to look for ---
-CODE_FILE_EXTENSIONS = [
-    "*.py",      # Python
-    "*.js",      # JavaScript
-    "*.jsx",     # React JSX
-    "*.ts",      # TypeScript
-    "*.tsx",     # React TSX
-    "*.java",    # Java
-    "*.go",      # Go
-    "*.html",    # HTML
-    "*.css",     # CSS
-    "*.scss",    # SCSS
-    "*.rb",      # Ruby
-    "*.php",     # PHP
-    "*.cs",      # C#
-    "*.cpp",     # C++
-    "*.c",       # C
-    "*.h",       # C/C++ Header
-    "*.swift",   # Swift
-    "*.kt",      # Kotlin
-    "*.rs",      # Rust
-]
+CODE_FILE_EXTENSIONS = {
+    ".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".go", ".html", ".css", ".scss",
+    ".rb", ".php", ".cs", ".cpp", ".c", ".h", ".swift", ".kt", ".rs", ".sql",
+}
+# Vendored / generated directories that are not the participant's own work.
+SKIPPED_DIRS = {".git", "node_modules", "venv", ".venv", "dist", "build", "__pycache__", "vendor", "target"}
+
+
+def _authenticated_url(clone_url: str, token: str | None) -> str:
+    """Challenge repos are private, so the clone needs the platform's GitHub token."""
+    prefix = "https://github.com/"
+    if token and clone_url.startswith(prefix):
+        return f"https://x-access-token:{token}@github.com/{clone_url[len(prefix):]}"
+    return clone_url
+
+
+def _run_git(args: list[str], cwd: str | None, token: str | None) -> None:
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=300)
+    if result.returncode != 0:
+        stderr = result.stderr.replace(token, "***") if token else result.stderr
+        raise RuntimeError(f"git {args[0]} failed: {stderr.strip()}")
+
 
 def get_code_from_repo(clone_url: str, commit_hash: str) -> str:
     """
-    Clones a Git repository to a temporary directory, checks out a specific commit,
-    and reads the content of all recognized coding files.
+    Clones a repository at a specific commit and returns the content of every
+    source file, concatenated with a header line per file.
 
-    Returns the concatenated content of all found files as a single string.
+    Blocking (runs git); call it with asyncio.to_thread from async code.
     """
-    with tempfile.TemporaryDirectory() as temp_dir:
-        print(f"Cloning {clone_url} into temporary directory {temp_dir}...")
+    token = os.getenv("GITHUB_ACCESS_TOKEN")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
+        _run_git(["init", "--quiet"], temp_dir, token)
+        _run_git(["fetch", "--quiet", "--depth", "1", _authenticated_url(clone_url, token), commit_hash], temp_dir, token)
+        _run_git(["checkout", "--quiet", "FETCH_HEAD"], temp_dir, token)
 
-        try:
-            # --- Git Clone ---
-            # Using --depth 1 is efficient but requires fetching the specific commit later
-            subprocess.run(
-                ["git", "clone", "--depth", "1", clone_url, temp_dir], 
-                check=True, capture_output=True, text=True
-            )
+        root = Path(temp_dir)
+        files = []
+        for path in sorted(root.rglob("*")):
+            relative = path.relative_to(root)
+            if not path.is_file() or path.suffix.lower() not in CODE_FILE_EXTENSIONS:
+                continue
+            if SKIPPED_DIRS.intersection(relative.parts):
+                continue
+            try:
+                content = path.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError) as e:
+                print(f"[git] Could not read {relative}: {e}")
+                continue
+            files.append(f"# --- File: {relative.as_posix()} ---\n{content}")
 
-            # --- Git Fetch & Checkout ---
-            # Fetch the specific commit hash since a shallow clone might not include it
-            subprocess.run(
-                ["git", "fetch", "origin", commit_hash],
-                cwd=temp_dir, check=False, capture_output=True, text=True # Use check=False to ignore errors if commit is already present
-            )
-            
-            subprocess.run(
-                ["git", "checkout", commit_hash], 
-                cwd=temp_dir, check=True, capture_output=True, text=True
-            )
-
-            print(f"✅ Successfully checked out commit {commit_hash}.")
-        except subprocess.CalledProcessError as e:
-            # Provide a more detailed error message if a Git command fails
-            raise RuntimeError(f"Git command failed:\n--- STDOUT ---\n{e.stdout}\n--- STDERR ---\n{e.stderr}")
-
-        # --- Read File Contents ---
-        all_code = []
-        temp_path = Path(temp_dir)
-        
-        for extension in CODE_FILE_EXTENSIONS:
-            for code_file in temp_path.rglob(extension):
-                # Exclude files in .git directory
-                if ".git" in str(code_file):
-                    continue
-                try:
-                    header = f"# --- File: {code_file.relative_to(temp_dir)} ---\n"
-                    content = code_file.read_text(encoding="utf-8")
-                    all_code.append(header + content)
-                except Exception as e:
-                    print(f"⚠ Could not read file {code_file}: {e}")
-
-        if not all_code:
-            raise ValueError("❌ No recognized code files found in the repository.")
-
-        return "\n\n".join(all_code)
+        if not files:
+            raise ValueError("No recognised source files were found in the repository.")
+        return "\n\n".join(files)

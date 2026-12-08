@@ -1,55 +1,34 @@
-from typing import List
 from collections import defaultdict
-from schemas.schemas import LeaderboardEntry, GroupLeaderboardEntry
+from typing import List
+
+from schemas.schemas import GroupLeaderboardEntry, LeaderboardEntry
 from utils.es_utils import get_leaderboard
 
 
-# manager/leaderboard.py
 async def get_global_leaderboard_es() -> List[LeaderboardEntry]:
-    all_entries = await get_leaderboard(group_id=None)
-    user_score_aggregator = defaultdict(lambda: {"xp":0.0, "username": "Unknown"}) # Change score to xp
-
-    for entry in all_entries:
+    """Sums each user's XP across all of their groups."""
+    totals: dict[str, dict] = defaultdict(lambda: {"xp": 0.0, "username": "Unknown"})
+    for entry in await get_leaderboard():
         user_id = entry.get("user_id")
-        if user_id:
-            user_score_aggregator[user_id]["xp"] += entry.get("xp", 0.0) # Change score to xp
-            if user_score_aggregator[user_id]["username"] == "Unknown":
-                user_score_aggregator[user_id]["username"] = entry.get("username", "Unknown")
+        if not user_id:
+            continue
+        totals[user_id]["xp"] += entry.get("xp") or 0.0
+        if entry.get("username"):
+            totals[user_id]["username"] = entry["username"]
 
-    global_leaderboard = [
-        LeaderboardEntry(
-            user_id=user_id,
-            username=data["username"],
-            xp=data["xp"] # Change score to xp
-        )
-        for user_id, data in user_score_aggregator.items()
-    ]
-    return sorted(global_leaderboard, key=lambda x: x.xp, reverse=True) # Change score to xp
+    board = [LeaderboardEntry(user_id=uid, username=d["username"], xp=d["xp"]) for uid, d in totals.items()]
+    return sorted(board, key=lambda e: e.xp, reverse=True)
+
 
 async def get_group_leaderboard_es(group_id: str) -> List[GroupLeaderboardEntry]:
-    try:
-        raw_data = await get_leaderboard(group_id=group_id)
-    except Exception as e:
-        print(f"Error fetching leaderboard from ES: {e}")
-        return []
-
-    group_leaderboard = []
-    for entry in raw_data:
-        # Safely fetch values with fallback
-        user_id = entry.get("user_id")
-        username = entry.get("username", "Unknown")
-        xp = entry.get("xp", 0.0)
-
-        if not user_id:
-            continue  # skip entries without user_id
-
-        group_leaderboard.append(
-            GroupLeaderboardEntry(
-                user_id=user_id,
-                username=username,
-                xp=xp,
-                group_id=group_id
-            )
+    board = [
+        GroupLeaderboardEntry(
+            user_id=entry["user_id"],
+            username=entry.get("username") or "Unknown",
+            xp=entry.get("xp") or 0.0,
+            group_id=group_id,
         )
-
-    return sorted(group_leaderboard, key=lambda x: x.xp, reverse=True)
+        for entry in await get_leaderboard(group_id=group_id)
+        if entry.get("user_id")
+    ]
+    return sorted(board, key=lambda e: e.xp, reverse=True)

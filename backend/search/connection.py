@@ -1,10 +1,19 @@
-from elasticsearch import Elasticsearch
-from elasticsearch_dsl import connections
+"""Single shared Elasticsearch client for the whole backend."""
+import os
 
-ES_URL = "http://localhost:9200"
+from dotenv import load_dotenv
+from elasticsearch import AsyncElasticsearch
 
-# Clients
-es = Elasticsearch(ES_URL)
-connections.create_connection(hosts=[ES_URL])
+load_dotenv()
 
-# Don’t check on import – let FastAPI lifecycle handle it
+ES_HOST = os.getenv("ES_HOST") or os.getenv("ELASTICSEARCH_URL") or "http://localhost:9200"
+
+USER_INDEX = "users"
+GROUP_INDEX = "groups"
+CHALLENGE_INDEX = "challenges"
+TESTCASE_INDEX = "testcases"
+SUBMISSION_INDEX = "submissions"
+LEADERBOARD_INDEX = "leaderboard"
+NOTIFICATION_INDEX = "notifications"
+
+es = AsyncElasticsearch(ES_HOST)

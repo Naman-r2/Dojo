@@ -1,102 +1,86 @@
-const API_BASE_URL = 'http://127.0.0.1:8000'; 
+const API_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+const TOKEN_KEY = 'dojo_token';
+
+export const session = {
+  getToken: () => localStorage.getItem(TOKEN_KEY),
+  setToken: (token) => localStorage.setItem(TOKEN_KEY, token),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+  // AuthProvider registers a handler so an expired token sends the user back to login.
+  onExpired: () => {},
+};
+
+function errorMessage(data, fallback) {
+  const detail = data?.detail;
+  if (typeof detail === 'string') return detail;
+  // FastAPI validation errors: [{ loc, msg }, ...]
+  if (Array.isArray(detail)) return detail.map((d) => `${d.loc?.at(-1) ?? 'field'}: ${d.msg}`).join('; ');
+  return fallback;
+}
+
+async function send(path, options) {
+  try {
+    return await fetch(`${API_URL}${path}`, options);
+  } catch {
+    throw new Error(`Cannot reach the DevDojo backend at ${API_URL}. Is it running?`);
+  }
+}
+
+async function request(path, { method = 'GET', body } = {}) {
+  const token = session.getToken();
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const response = await send(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+
+  if (response.status === 401 && token) {
+    session.clear();
+    session.onExpired();
+    throw new Error('Your session has expired. Please sign in again.');
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(errorMessage(data, `Request failed (${response.status})`));
+  }
+  return response.status === 204 ? null : response.json();
+}
 
 const api = {
-  async request(endpoint, { body, method = 'GET', ...customConfig } = {}) {
-    const token = localStorage.getItem('dojo_token');
-    const headers = { 'Content-Type': 'application/json' };
-
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-
-    const config = {
-      method,
-      ...customConfig,
-      headers: { ...headers, ...customConfig.headers },
-    };
-
-    if (body) {
-      config.body = JSON.stringify(body);
-    }
-
-    try {
-      const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.detail || 'Something went wrong');
-      }
-      return response.status === 204 ? {} : response.json();
-    } catch (error) {
-      console.error('API Error:', error);
-      throw error;
-    }
-  },
-
-  login: (email, password) => {
-    const formData = new URLSearchParams();
-    formData.append('username', email);
-    formData.append('password', password);
-    return fetch(`${API_BASE_URL}/auth/login`, {
+  async login(email, password) {
+    const response = await send('/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formData,
-    }).then(async (res) => {
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData.detail || 'Login failed');
-      }
-      return res.json();
+      body: new URLSearchParams({ username: email, password }),
     });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(errorMessage(data, 'Login failed'));
+    session.setToken(data.access_token);
   },
-
   register: (username, email, password) =>
-    api.request('/auth/register', {
-      method: 'POST',
-      body: { username, email, password },
-    }),
+    request('/auth/register', { method: 'POST', body: { username, email, password } }),
+  getMe: () => request('/auth/me'),
+  updateMe: (github_username) => request('/auth/me', { method: 'PUT', body: { github_username } }),
 
-  getMe: () => api.request('/auth/me'),
+  getGroups: () => request('/groups/'),
+  getGroup: (id) => request(`/groups/${id}`),
+  getGroupMembers: (id) => request(`/groups/${id}/members`),
+  createGroup: (name, description) => request('/groups/', { method: 'POST', body: { name, description } }),
+  joinGroup: (id) => request(`/groups/${id}/join`, { method: 'POST' }),
+  deleteGroup: (id) => request(`/groups/${id}`, { method: 'DELETE' }),
 
-  updateMe: (github_username) =>
-    api.request('/auth/me', {
-      method: 'PUT',
-      body: { github_username },
-    }),
+  getGroupLeaderboard: (id) => request(`/leaderboard/group/${id}`),
+  getGlobalLeaderboard: () => request('/leaderboard/global'),
 
-  getGroups: () => api.request('/groups/'),
+  createChallenge: (group_id, Topic, difficulty) =>
+    request('/challenges/', { method: 'POST', body: { group_id, Topic, difficulty } }),
+  getGroupChallenges: (groupId) => request(`/challenges/group/${groupId}/previous`),
+  getChallenge: (id) => request(`/challenges/${id}`),
+  getTestcases: (challengeId) => request(`/testcases/${challengeId}`),
+  getFeedback: (userId) => request(`/challenges/feedback/${userId}`),
 
-  createGroup: (name, description) =>
-    api.request('/groups/', {
-      method: 'POST',
-      body: { name, description },
-    }),
+  getMySubmissions: () => request('/submissions/'),
 
-  joinGroup: (groupId) =>
-    api.request(`/groups/${groupId}/join`, {
-      method: 'POST',
-    }),
-
-  getGroupLeaderboard: async (groupId) => {
-    const response = await api.request(`/leaderboard/group/${groupId}`);
-    debugger
-    console.log(response)
-    return response
-  },
-
-  createChallenge: ({ group_id, Topic, difficulty }) =>
-    api.request('/challenges/', {
-      method: 'POST',
-      body: { group_id, Topic, difficulty },
-    }),
-
-  getPreviousChallenges: (groupId) =>
-    api.request(`/challenges/group/${groupId}/previous`),
-
-  fetchFeedback: async (userId) => {
-    const res = await fetch(`${API_BASE_URL}/challenges/feedback/${userId}`);
-    if (!res.ok) throw new Error("Failed to fetch feedback");
-    return res.json();
-  },
+  getNotifications: () => request('/notifications/'),
+  markNotificationsRead: () => request('/notifications/read-all', { method: 'POST' }),
 };
 
 export default api;

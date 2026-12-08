@@ -1,7 +1,8 @@
 import os
-from github import Github, GithubException
-from dotenv import load_dotenv
 from typing import Dict, Optional
+
+from dotenv import load_dotenv
+from github import Auth, Github, GithubException
 
 load_dotenv()
 
@@ -9,53 +10,56 @@ GITHUB_ACCESS_TOKEN = os.getenv("GITHUB_ACCESS_TOKEN")
 WEBHOOK_URL = os.getenv("WEBHOOK_URL")
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET")
 
-g = Github(GITHUB_ACCESS_TOKEN) if GITHUB_ACCESS_TOKEN else None
+g = Github(auth=Auth.Token(GITHUB_ACCESS_TOKEN)) if GITHUB_ACCESS_TOKEN else None
+
+
+def webhook_endpoint() -> str:
+    """Public URL GitHub should POST push events to (the backend's /webhook route)."""
+    base = WEBHOOK_URL.rstrip("/")
+    return base if base.endswith("/webhook") else base + "/webhook"
+
+
+def is_configured() -> bool:
+    return bool(g and WEBHOOK_URL and WEBHOOK_SECRET)
+
 
 def create_challenge_repository_and_invite(
     challenge_id: str,
     user_id: str,
-    collaborator_username: str
+    collaborator_username: str,
 ) -> Optional[Dict[str, str]]:
-    if not g or not WEBHOOK_URL or not WEBHOOK_SECRET:
-        print("[ERROR] GitHub env vars TOKEN, URL, SECRET not configured.")
+    """
+    Creates the private repo `dojo-<challenge_id>-<user_id>`, invites the user
+    as collaborator and registers the push webhook. Returns None on failure.
+
+    Blocking (GitHub API); call it with asyncio.to_thread from async code.
+    """
+    if not is_configured():
+        print("[github] GITHUB_ACCESS_TOKEN, WEBHOOK_URL and WEBHOOK_SECRET must all be set; skipping repo creation.")
         return None
 
     repo_name = f"dojo-{challenge_id}-{user_id}"
-
-    config = {
-        "url": WEBHOOK_URL.rstrip("/") + "/webhook",
-        "content_type": "json",
-        "secret": WEBHOOK_SECRET
-    }
-    events = ["push", "pull_request", "issues"]
+    hook_config = {"url": webhook_endpoint(), "content_type": "json", "secret": WEBHOOK_SECRET}
 
     try:
-        auth_user = g.get_user()
-        repo = auth_user.create_repo(
-            name=repo_name,
-            private=True,
-            auto_init=True,
-            description=f"Dojo submission repo for challenge {challenge_id}"
-        )
-        print(f"✅ Created repo: {repo.full_name}")
-        repo.add_to_collaborators(collaborator_username, permission="push")
-        print(f"🧑‍💻 Added collaborator: {collaborator_username}")
+        owner = g.get_user()
+        try:
+            repo = owner.create_repo(
+                name=repo_name,
+                private=True,
+                auto_init=True,
+                description=f"DevDojo submission repo for challenge {challenge_id}",
+            )
+        except GithubException as e:
+            if e.status != 422:
+                raise
+            repo = g.get_repo(f"{owner.login}/{repo_name}")  # already exists: reuse it
 
-        repo.create_hook("web", config=config, events=events, active=True)
-        print(f"🔔 Webhook created on {repo.full_name}")
+        repo.add_to_collaborators(collaborator_username, permission="push")
+        if not any(hook.config.get("url") == hook_config["url"] for hook in repo.get_hooks()):
+            repo.create_hook("web", config=hook_config, events=["push"], active=True)
 
         return {"repo_name": repo.full_name, "clone_url": repo.clone_url}
-
     except GithubException as e:
-        if e.status == 422 and "name already exists" in str(e.data):
-            print(f"[WARN] Repo exists: {repo_name}")
-            try:
-                existing_repo = g.get_repo(f"{auth_user.login}/{repo_name}")
-                existing_repo.create_hook("web", config=config, events=events, active=True)
-                print(f"🔔 Webhook ensured on existing repo {existing_repo.full_name}")
-                return {"repo_name": existing_repo.full_name, "clone_url": existing_repo.clone_url}
-            except GithubException as get_e:
-                print(f"❌ Failed existing repo fetch: {get_e.data}")
-        else:
-            print(f"❌ GitHub API error: {e.data}")
+        print(f"[github] Could not set up {repo_name}: {e.status} {e.data}")
         return None

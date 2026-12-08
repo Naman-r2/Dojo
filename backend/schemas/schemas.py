@@ -1,102 +1,129 @@
-from pydantic import BaseModel, EmailStr
-from typing import Optional, List
 from datetime import datetime
+from typing import List, Literal, Optional
 
-# ==================================
-# User & Authentication Schemas
-# ==================================
+from pydantic import BaseModel, EmailStr, Field, model_validator
+
+
+# ---------------- Users & auth ----------------
 class UserCreate(BaseModel):
-    """Schema for creating a new user."""
-    username: str
+    username: str = Field(min_length=3, max_length=50)
     email: EmailStr
-    password: str
+    password: str = Field(min_length=4, max_length=72)
+
 
 class UserUpdate(BaseModel):
-    """Schema for updating a user's profile. Only github_username is updatable for now."""
-    github_username: str
+    github_username: str = Field(min_length=1, max_length=39, pattern=r"^[A-Za-z0-9-]+$")
+
 
 class UserOut(BaseModel):
-    """Public-facing user data."""
     id: str
     username: str
     email: EmailStr
-    github_username: Optional[str] = None # <-- ADDED: So frontend can see it
+    github_username: Optional[str] = None
+
 
 class Token(BaseModel):
-    """Schema for returning JWT tokens."""
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
 
+
 class TokenData(BaseModel):
-    """Schema for data decoded from a JWT token."""
-    user_id: Optional[str]
-    email: Optional[EmailStr]
+    user_id: Optional[str] = None
+    email: Optional[EmailStr] = None
 
-# ==================================
-# Group Schemas
-# ==================================
+
+# ---------------- Groups ----------------
 class GroupCreate(BaseModel):
-    """Schema for creating a new group."""
+    name: str = Field(min_length=2, max_length=80)
+    description: str = Field(min_length=2, max_length=500)
+
+
+class GroupOut(BaseModel):
+    # Not derived from GroupCreate: its length limits apply to new input only,
+    # and groups stored before those limits existed must still be readable.
+    id: str
     name: str
-    description: str
-
-class GroupOut(GroupCreate):
-    """Schema for returning group data, including its unique ID."""
-    id: str # Changed from group_id for consistency
-    created_by: str
-    members: Optional[List[str]] = []
+    description: str = ""
+    created_by: Optional[str] = None
+    members: List[str] = []
 
 
-# ==================================
-# Challenge Schemas
-# ==================================
+class GroupMember(BaseModel):
+    id: str
+    username: str
+    github_username: Optional[str] = None
+
+
+# ---------------- Challenges ----------------
 class ChallengeCreate(BaseModel):
-    """Schema for the frontend to create a new challenge."""
-    Topic: str
-    difficulty: str
+    Topic: str = Field(min_length=3, max_length=200)
+    difficulty: Literal["Easy", "Medium", "Hard"]
     group_id: str
 
+
 class ChallengeOut(BaseModel):
-    """Schema for returning a created challenge's data."""
     id: str
     Topic: str
     difficulty: str
     group_id: str
-    created_by: str
+    created_by: Optional[str] = None
     problem_statement: Optional[str] = None
+    breakdown: Optional[str] = None
+    created_at: Optional[datetime] = None
+    deadline: Optional[datetime] = None
 
-# ==================================
-# Submission Schemas
-# ==================================
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_topic(cls, data):
+        # Some challenges stored before the rewrite use a lowercase "topic" key.
+        if isinstance(data, dict) and "Topic" not in data and data.get("topic"):
+            data = {**data, "Topic": data["topic"]}
+        return data
+
+
+# ---------------- Submissions ----------------
 class SubmissionOut(BaseModel):
-    """
-    Schema for returning submission data. This reflects the fields
-    created by the GitHub webhook.
-    """
     id: str
     challenge_id: str
     user_id: str
+    username: Optional[str] = None
     repo_name: str
     clone_url: str
     commit_hash: str
+    commit_message: Optional[str] = None
     status: str
     score: Optional[float] = None
     feedback: Optional[str] = None
+    created_at: Optional[datetime] = None
+    processed_at: Optional[datetime] = None
 
-# ==================================
-# Leaderboard Schemas
-# ==================================
+
+class FeedbackOut(BaseModel):
+    challenge_id: str
+    score: Optional[float] = None
+    feedback: Optional[str] = None
+    processed_at: Optional[datetime] = None
+
+
+# ---------------- Leaderboard ----------------
 class LeaderboardEntry(BaseModel):
     user_id: str
     username: str
-    xp: float # Change from score to xp
+    xp: float
 
-class GroupLeaderboardEntry(BaseModel):
-    user_id: str
-    username: str
-    xp: float # Change from score to xp
+
+class GroupLeaderboardEntry(LeaderboardEntry):
     group_id: str
 
 
-    
+# ---------------- Notifications ----------------
+class NotificationOut(BaseModel):
+    id: str
+    title: str
+    message: str
+    challenge_id: Optional[str] = None
+    repo_name: Optional[str] = None
+    clone_url: Optional[str] = None
+    read: bool = False
+    created_at: datetime

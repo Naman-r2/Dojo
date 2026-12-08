@@ -1,3 +1,64 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+/* Palette taken from the DevDojo logo: deep navy, capybara copper, cream. */
+@theme {
+  --color-ink-950: #0a141b;
+  --color-ink-900: #0f1b24;
+  --color-ink-800: #162733;
+  --color-ink-700: #213646;
+  --color-ink-600: #32495a;
+  --color-ink-400: #7c93a3;
+  --color-ink-300: #a7b8c4;
+  --color-cream: #f3ece0;
+  --color-copper-300: #e6a877;
+  --color-copper-400: #d98f55;
+  --color-copper-500: #c87941;
+  --color-copper-600: #a9602d;
+
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-ink-950 text-cream font-sans antialiased;
+  background-image: radial-gradient(60rem 30rem at 85% -10%, rgb(200 121 65 / 0.10), transparent 60%);
+  background-attachment: fixed;
+  min-height: 100vh;
+}
+
+:focus-visible {
+  @apply outline-2 outline-offset-2 outline-copper-400;
+}
+
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* Rendered Markdown (problem statements, breakdowns) */
+.markdown {
+  @apply text-ink-300 leading-relaxed;
+}
+.markdown h1 { @apply text-2xl font-bold text-cream mt-2 mb-4; }
+.markdown h2 { @apply text-xl font-semibold text-cream mt-8 mb-3; }
+.markdown h3 { @apply text-lg font-semibold text-cream mt-6 mb-2; }
+.markdown h4 { @apply font-semibold text-cream mt-4 mb-2; }
+.markdown p { @apply my-3; }
+.markdown ul { @apply list-disc pl-6 my-3 space-y-1; }
+.markdown ol { @apply list-decimal pl-6 my-3 space-y-1; }
+.markdown strong { @apply text-cream font-semibold; }
+.markdown a { @apply text-copper-300 underline; }
+.markdown hr { @apply border-ink-700 my-6; }
+.markdown blockquote { @apply border-l-2 border-copper-500 pl-4 my-4 italic; }
+.markdown code { @apply font-mono text-sm bg-ink-800 text-copper-300 px-1.5 py-0.5 rounded; }
+.markdown pre { @apply bg-ink-950 border border-ink-700 rounded-lg p-4 my-4 overflow-x-auto; }
+.markdown pre code { @apply bg-transparent p-0 text-ink-300; }
+.markdown table { @apply block w-full overflow-x-auto my-4 text-sm border-collapse; }
+.markdown th { @apply text-left text-cream font-semibold border border-ink-700 bg-ink-800 px-3 py-2; }
+.markdown td { @apply border border-ink-700 px-3 py-2 align-top; }
