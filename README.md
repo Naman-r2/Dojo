@@ -18,6 +18,16 @@
 
 DevDojo lets a group of developers compete on the same project-style problem. Someone picks a topic and a difficulty; an AI pipeline writes the problem statement, a build plan and the acceptance test cases; every member gets a private GitHub repository; and each push is graded against the test cases, with the score landing on the group leaderboard.
 
+![Challenge page: problem statement, deadline countdown, your repository and scored submissions](docs/screenshots/challenge.png)
+
+## Screenshots
+
+| Group and its challenges | Generated test cases |
+| --- | --- |
+| ![Group page listing its challenges](docs/screenshots/group.png) | ![Structured test cases for a challenge](docs/screenshots/testcases.png) |
+| **Leaderboard** | **Scored submissions with feedback** |
+| ![Group leaderboard](docs/screenshots/leaderboard.png) | ![Submissions with per-test-case feedback](docs/screenshots/submissions.png) |
+
 ## How it works
 
 ```mermaid
