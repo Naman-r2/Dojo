@@ -16,4 +16,4 @@ SUBMISSION_INDEX = "submissions"
 LEADERBOARD_INDEX = "leaderboard"
 NOTIFICATION_INDEX = "notifications"
 
-es = AsyncElasticsearch(ES_HOST)
+es = AsyncElasticsearch(ES_HOST, request_timeout=30, retry_on_timeout=True, max_retries=2)

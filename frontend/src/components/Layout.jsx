@@ -21,21 +21,32 @@ function NotificationBell() {
 
   useEffect(() => {
     if (!open) return undefined;
-    const onClick = (e) => !ref.current?.contains(e.target) && setOpen(false);
+    const onClick = (e) => {
+      if (!ref.current?.contains(e.target)) {
+        setOpen(false);
+        setItems((list) => list.map((n) => ({ ...n, read: true })));
+      }
+    };
     document.addEventListener('mousedown', onClick);
     return () => document.removeEventListener('mousedown', onClick);
   }, [open]);
 
   const unread = items.filter((n) => !n.read).length;
 
+  // Opening marks everything read on the server; the items stay highlighted
+  // until the dropdown closes, however it is closed.
+  function close() {
+    setOpen(false);
+    setItems((list) => list.map((n) => ({ ...n, read: true })));
+  }
+
   function toggle() {
-    setOpen((wasOpen) => !wasOpen);
-    if (!open && unread > 0) {
-      // Keep them highlighted while this dropdown is open; they show as read next time.
-      api.markNotificationsRead().catch(() => {});
-    } else if (open) {
-      setItems((list) => list.map((n) => ({ ...n, read: true })));
+    if (open) {
+      close();
+      return;
     }
+    setOpen(true);
+    if (unread > 0) api.markNotificationsRead().catch(() => {});
   }
 
   return (
@@ -63,7 +74,7 @@ function NotificationBell() {
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="text-xs text-ink-400">{formatDate(n.created_at)}</span>
                 {n.challenge_id && (
-                  <Link to={`/challenges/${n.challenge_id}`} onClick={() => setOpen(false)} className="text-xs text-copper-300 hover:underline">
+                  <Link to={`/challenges/${n.challenge_id}`} onClick={close} className="text-xs text-copper-300 hover:underline">
                     Open challenge
                   </Link>
                 )}
@@ -78,17 +89,17 @@ function NotificationBell() {
 }
 
 const navClass = ({ isActive }) =>
-  `rounded-lg px-3 py-2 text-sm ${isActive ? 'bg-ink-800 text-cream' : 'text-ink-300 hover:text-cream'}`;
+  `whitespace-nowrap rounded-lg px-2.5 py-2 text-sm sm:px-3 ${isActive ? 'bg-ink-800 text-cream' : 'text-ink-300 hover:text-cream'}`;
 
 export default function Layout() {
   const { user, logout } = useAuth();
   return (
     <>
       <header className="sticky top-0 z-20 border-b border-ink-800 bg-ink-950/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4">
-          <Link to="/" className="mr-4 flex items-center gap-2.5">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-1 px-3 sm:gap-2 sm:px-4">
+          <Link to="/" className="mr-1 flex shrink-0 items-center gap-2.5 sm:mr-4" aria-label="DevDojo home">
             <img src="/logo.jpg" alt="" className="h-9 w-9 rounded-lg object-cover" />
-            <span className="text-lg font-bold tracking-tight">Dev<span className="text-copper-400">Dojo</span></span>
+            <span className="hidden text-lg font-bold tracking-tight sm:inline">Dev<span className="text-copper-400">Dojo</span></span>
           </Link>
           <nav className="flex items-center gap-1">
             <NavLink to="/" end className={navClass}>Groups</NavLink>
@@ -96,8 +107,8 @@ export default function Layout() {
           </nav>
           <div className="ml-auto flex items-center gap-1">
             <NotificationBell />
-            <NavLink to="/profile" className={navClass}>{user.username}</NavLink>
-            <button onClick={logout} className="rounded-lg px-3 py-2 text-sm text-ink-300 hover:text-cream">Sign out</button>
+            <NavLink to="/profile" className={navClass}><span className="inline-block max-w-24 truncate align-bottom">{user.username}</span></NavLink>
+            <button onClick={logout} className="hidden whitespace-nowrap rounded-lg px-3 py-2 text-sm text-ink-300 hover:text-cream sm:block">Sign out</button>
           </div>
         </div>
       </header>

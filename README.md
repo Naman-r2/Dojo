@@ -67,7 +67,7 @@ The model is configurable through environment variables and works with any provi
 | Setting | Effect |
 | --- | --- |
 | `GROQ_API_KEY` (+ optional `GROQ_MODEL`) | Use Groq. Default model: `openai/gpt-oss-120b` |
-| `LLM_MODEL=provider:model` | Use any other provider, e.g. `anthropic:claude-opus-5-5` or `google_genai:gemini-2.5-flash` (install that provider's `langchain-*` package and set its API key) |
+| `LLM_MODEL=provider:model` | Use any other provider, e.g. `google_genai:gemini-2.5-flash` or `openai:gpt-4o` (install that provider's `langchain-*` package and set its API key) |
 
 ## Features
 

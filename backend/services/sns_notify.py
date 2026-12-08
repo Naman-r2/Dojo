@@ -8,6 +8,7 @@ services/notifications.py).
 The functions are blocking (boto3); call them with asyncio.to_thread or as a
 FastAPI background task.
 """
+import json
 import os
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -62,6 +63,9 @@ def subscribe_user_to_topic(email: str):
             TopicArn=SNS_TOPIC_ARN,
             Protocol="email",
             Endpoint=email,
+            # Deliver only messages addressed to this member (see MessageAttributes
+            # in notify_member_of_new_repo), not every message on the topic.
+            Attributes={"FilterPolicy": json.dumps({"recipient": [email]})},
             ReturnSubscriptionArn=False,  # the user confirms from the e-mail
         )
         print(f"[SNS] Subscription request sent to {email}")
@@ -77,6 +81,7 @@ def notify_member_of_new_repo(
     repo_name: str | None,
     clone_url: str | None,
     api_description: str | None = None,
+    deadline: str | None = None,
 ):
     """
     Publishes the "challenge started" e-mail for one member: repo details when
@@ -86,7 +91,7 @@ def notify_member_of_new_repo(
         print("[SNS] Not configured; skipping challenge e-mail.")
         return None
 
-    deadline = (datetime.now(timezone.utc) + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M UTC")
+    deadline = deadline or (datetime.now(timezone.utc) + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M UTC")
 
     # SNS subjects must be ASCII and at most 100 characters.
     safe_title = "".join(c for c in challenge_title if 32 <= ord(c) < 127)

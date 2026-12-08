@@ -15,7 +15,7 @@ export function AuthProvider({ children }) {
     }
     api.getMe()
       .then(setUser)
-      .catch(() => session.clear())
+      .catch(() => {}) // a 401 already cleared the token in api.js; other errors keep it
       .finally(() => setReady(true));
   }, []);
 

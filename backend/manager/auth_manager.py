@@ -13,7 +13,7 @@ async def create_user(user: UserCreate) -> dict:
     doc = {
         "id": user_id,
         "username": user.username,
-        "email": user.email,
+        "email": user.email.lower(),
         "hashed_password": hash_password(user.password),
         "github_username": None,
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -24,7 +24,10 @@ async def create_user(user: UserCreate) -> dict:
 
 
 async def get_user_by_email(email: str) -> dict | None:
-    response = await es.search(index=USER_INDEX, query={"term": {"email": email}}, size=1)
+    # New accounts are stored lower-cased; the exact form is also tried so that
+    # accounts created before that keep working.
+    candidates = list({email.strip().lower(), email.strip()})
+    response = await es.search(index=USER_INDEX, query={"terms": {"email": candidates}}, size=1)
     hits = response["hits"]["hits"]
     return hits[0]["_source"] if hits else None
 

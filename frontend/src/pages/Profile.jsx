@@ -6,7 +6,7 @@ import { Button, Card, Field, useToast } from '../components/ui';
 const GITHUB_USERNAME = /^[A-Za-z0-9-]{1,39}$/;
 
 export default function ProfilePage() {
-  const { user, setUser } = useAuth();
+  const { user, setUser, logout } = useAuth();
   const toast = useToast();
   const [github, setGithub] = useState(user.github_username || '');
   const [error, setError] = useState(null);
@@ -45,6 +45,7 @@ export default function ProfilePage() {
           <Button type="submit" loading={saving} disabled={github.trim() === (user.github_username || '')}>Save changes</Button>
         </form>
       </Card>
+      <Button variant="secondary" onClick={logout} className="mt-6">Sign out</Button>
     </div>
   );
 }

@@ -114,11 +114,13 @@ const DIFFICULTY = {
   Medium: 'bg-amber-400/15 text-amber-300',
   Hard: 'bg-red-400/15 text-red-300',
 };
-export const DifficultyBadge = ({ difficulty }) => (
-  <span className={`rounded px-2 py-0.5 text-xs font-semibold ${DIFFICULTY[difficulty] || 'bg-ink-700 text-ink-300'}`}>
-    {difficulty || 'Unknown'}
-  </span>
-);
+export function DifficultyBadge({ difficulty }) {
+  // Challenges stored by the old app use lower-case values.
+  const label = difficulty ? difficulty[0].toUpperCase() + difficulty.slice(1).toLowerCase() : 'Unknown';
+  return (
+    <span className={`rounded px-2 py-0.5 text-xs font-semibold ${DIFFICULTY[label] || 'bg-ink-700 text-ink-300'}`}>{label}</span>
+  );
+}
 
 const STATUS = {
   completed: 'bg-emerald-400/15 text-emerald-300',

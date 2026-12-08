@@ -55,11 +55,17 @@ def create_challenge_repository_and_invite(
                 raise
             repo = g.get_repo(f"{owner.login}/{repo_name}")  # already exists: reuse it
 
-        repo.add_to_collaborators(collaborator_username, permission="push")
+        # The account that owns the repos already has push access, and GitHub
+        # rejects an owner inviting themselves.
+        if collaborator_username.lower() != owner.login.lower():
+            repo.add_to_collaborators(collaborator_username, permission="push")
         if not any(hook.config.get("url") == hook_config["url"] for hook in repo.get_hooks()):
             repo.create_hook("web", config=hook_config, events=["push"], active=True)
 
         return {"repo_name": repo.full_name, "clone_url": repo.clone_url}
     except GithubException as e:
         print(f"[github] Could not set up {repo_name}: {e.status} {e.data}")
+        return None
+    except Exception as e:  # network errors: the member still gets a "no repo" notification
+        print(f"[github] Could not set up {repo_name}: {e}")
         return None

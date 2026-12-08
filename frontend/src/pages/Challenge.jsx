@@ -25,7 +25,7 @@ function Countdown({ deadline }) {
 function TestCases({ testcases }) {
   // Challenges generated before the LangGraph pipeline stored free text instead of a list.
   if (!Array.isArray(testcases)) {
-    return <pre className="whitespace-pre-wrap rounded-lg border border-ink-700 bg-ink-950 p-4 font-mono text-sm text-ink-300">{String(testcases)}</pre>;
+    return <pre className="whitespace-pre-wrap rounded-lg border border-ink-700 bg-ink-950 p-4 font-mono text-sm text-ink-300">{typeof testcases === 'string' ? testcases : JSON.stringify(testcases, null, 2)}</pre>;
   }
   return (
     <ol className="space-y-3">
@@ -129,7 +129,7 @@ export default function ChallengePage() {
         <DifficultyBadge difficulty={challenge.difficulty} />
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_20rem]">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0">
           <div className="mb-5 flex gap-1 border-b border-ink-800" role="tablist">
             {TABS.map((name) => (
@@ -139,7 +139,7 @@ export default function ChallengePage() {
               </button>
             ))}
           </div>
-          <Card className="p-6">
+          <Card className="p-4 sm:p-6">
             {tab === 'Problem' && (
               <div className="markdown"><Markdown>{challenge.problem_statement || '*No problem statement.*'}</Markdown></div>
             )}

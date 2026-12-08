@@ -1,13 +1,12 @@
 """Chat model factory shared by every LangGraph node.
 
-Which model is used, in order of precedence:
+Which model is used:
 
-  1. LLM_MODEL - LangChain "provider:model" syntax, for any provider:
-         LLM_MODEL=anthropic:claude-opus-5-5      (ANTHROPIC_API_KEY)
-         LLM_MODEL=google_genai:gemini-2.5-flash  (pip install langchain-google-genai, GOOGLE_API_KEY)
-  2. GROQ_API_KEY set - Groq, with the model named by GROQ_MODEL
+  1. GROQ_API_KEY set - Groq, with the model named by GROQ_MODEL
      (default openai/gpt-oss-120b).
-  3. Otherwise anthropic:claude-opus-5-5.
+  2. LLM_MODEL set - overrides it with any LangChain "provider:model", e.g.
+         LLM_MODEL=google_genai:gemini-2.5-flash  (pip install langchain-google-genai, GOOGLE_API_KEY)
+         LLM_MODEL=openai:gpt-4o                  (pip install langchain-openai, OPENAI_API_KEY)
 """
 import os
 from functools import lru_cache
@@ -21,7 +20,6 @@ from pydantic import BaseModel
 load_dotenv()
 
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
-DEFAULT_MODEL = "anthropic:claude-opus-5-5"
 STRUCTURED_ATTEMPTS = 3
 
 
@@ -34,7 +32,7 @@ def resolve_model() -> str:
         return os.environ["LLM_MODEL"]
     if os.getenv("GROQ_API_KEY"):
         return f"groq:{os.getenv('GROQ_MODEL') or DEFAULT_GROQ_MODEL}"
-    return DEFAULT_MODEL
+    raise AgentConfigError("No LLM is configured. Set GROQ_API_KEY (or LLM_MODEL) in backend/.env.")
 
 
 @lru_cache(maxsize=1)
@@ -51,11 +49,9 @@ def get_llm() -> BaseChatModel:
 
 def structured(llm: BaseChatModel, schema: Type[BaseModel]):
     """Returns a runnable whose output is a validated `schema` instance."""
-    # Current Claude models reject forced tool calls, so use native JSON-schema output there.
-    kwargs = {"method": "json_schema"} if type(llm).__name__ == "ChatAnthropic" else {}
     # Providers occasionally emit JSON that fails their own schema check (seen on
     # Groq as a 400 "tool_use_failed"); a fresh attempt almost always succeeds.
-    return llm.with_structured_output(schema, **kwargs).with_retry(stop_after_attempt=STRUCTURED_ATTEMPTS)
+    return llm.with_structured_output(schema).with_retry(stop_after_attempt=STRUCTURED_ATTEMPTS)
 
 
 def message_text(message) -> str:

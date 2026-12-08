@@ -16,7 +16,6 @@ elasticsearch[async]>=8.18,<9
 langgraph>=1.2
 langchain>=1.5
 langchain-groq>=1.2
-langchain-anthropic>=1.9
 # Other providers are optional - install the one LLM_MODEL points at:
 #   langchain-google-genai, langchain-openai
 

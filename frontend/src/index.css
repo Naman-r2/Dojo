@@ -43,7 +43,7 @@ button:disabled {
 
 /* Rendered Markdown (problem statements, breakdowns) */
 .markdown {
-  @apply text-ink-300 leading-relaxed;
+  @apply text-ink-300 leading-relaxed break-words;
 }
 .markdown h1 { @apply text-2xl font-bold text-cream mt-2 mb-4; }
 .markdown h2 { @apply text-xl font-semibold text-cream mt-8 mb-3; }

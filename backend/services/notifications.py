@@ -50,7 +50,8 @@ async def notify_challenge_started(
     else:
         message = (
             "The challenge is live, but your GitHub repository could not be created. "
-            "Check that your GitHub username is set on your profile and ask the group admin to retry."
+            "Repositories are created when a challenge starts, so check that your GitHub "
+            "username is set on your profile before the next one."
         )
     return await notify_user(
         user_id=user_id,

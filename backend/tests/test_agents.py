@@ -91,3 +91,14 @@ async def test_evaluation_refuses_oversized_submission(monkeypatch):
     monkeypatch.setattr(evaluation_graph, "get_llm", lambda: FakeLLM())
     with pytest.raises(ValueError, match="too large"):
         await evaluate_submission(user_code="x" * (evaluation_graph.MAX_CODE_CHARS + 1), test_cases="[]")
+
+
+async def test_evaluation_counts_skipped_test_cases_as_failed(monkeypatch):
+    review = Review(results=[CaseResult(name="a", verdict="pass", reason="ok")], summary="One checked.")
+    monkeypatch.setattr(evaluation_graph, "get_llm", lambda: FakeLLM(structured_by_schema={Review: review}))
+    four_cases = json.dumps([{"name": n} for n in "abcd"])
+
+    result = await evaluate_submission(user_code="print(1)", test_cases=four_cases)
+
+    assert result["score"] == 25.0
+    assert "Test cases passed: 1/4" in result["feedback"]

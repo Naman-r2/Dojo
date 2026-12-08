@@ -58,6 +58,7 @@ async def setup_challenge_repos_for_group(challenge: dict, member_ids: List[str]
                     repo_name=repo["repo_name"] if repo else None,
                     clone_url=repo["clone_url"] if repo else None,
                     api_description=challenge.get("breakdown"),
+                    deadline=deadline,
                 )
         except Exception as e:  # one member failing must not stop the others
             print(f"[challenge {challenge['id']}] Setup failed for user {user_id}: {e}")

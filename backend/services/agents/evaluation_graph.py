@@ -6,6 +6,7 @@ review_testcases has the model judge every test case against the code;
 write_verdict turns those judgements into the score (computed in code, so it
 always matches the per-case results) and the feedback shown to the user.
 """
+import json
 from typing import List, Literal, TypedDict
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -78,12 +79,23 @@ async def review_testcases(state: EvaluationState) -> EvaluationState:
     return {"review": review}
 
 
+def _count_cases(test_cases: str) -> int:
+    """Number of stored test cases, or 0 when they are free text (older challenges)."""
+    try:
+        parsed = json.loads(test_cases)
+    except (TypeError, ValueError):
+        return 0
+    return len(parsed) if isinstance(parsed, list) else 0
+
+
 async def write_verdict(state: EvaluationState) -> EvaluationState:
     review = state["review"]
+    # A test case the model returned no result for counts as failed.
+    total = max(len(review.results), _count_cases(state["test_cases"]))
     points = sum(VERDICT_POINTS[r.verdict] for r in review.results)
-    score = round(100 * points / len(review.results), 1)
+    score = round(100 * points / total, 1)
     passed = sum(r.verdict == "pass" for r in review.results)
-    lines = [review.summary.strip(), "", f"Test cases passed: {passed}/{len(review.results)}"]
+    lines = [review.summary.strip(), "", f"Test cases passed: {passed}/{total}"]
     lines += [f"- [{r.verdict.upper()}] {r.name}: {r.reason}" for r in review.results]
     return {"score": score, "feedback": "\n".join(lines)}
 
